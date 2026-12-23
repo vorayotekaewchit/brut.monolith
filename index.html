@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BRUT.MONOLITH — Catalogue</title>
+  <link rel="preload" href="fonts/JetBrainsMono-Medium.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="stylesheet" href="site.css" />
+</head>
+<body data-page="catalog" data-view="covers">
+  <header>
+    <button class="plus" type="button" id="plus" aria-label="Show larger product images">
+      <span></span>
+      <span></span>
+    </button>
+    <a class="brand" href="#/">BRUT.MONOLITH</a>
+    <nav class="cats" id="cats" aria-label="Catalogue"></nav>
+    <div class="tools">
+      <button type="button" id="bag-link">Bag (<span id="bag-n">0</span>)</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="catalog">
+      <label class="sr" for="q">Search the catalogue</label>
+      <input class="search" id="q" type="search" placeholder="Search the catalogue" autocomplete="off" />
+
+      <div class="meta">
+        <span id="count">6 catalogue numbers</span>
+        <div class="views">
+          <button type="button" data-view="covers" aria-pressed="true">Covers</button>
+          <button type="button" data-view="text" aria-pressed="false">Text</button>
+        </div>
+      </div>
+
+      <div class="grid" id="grid"></div>
+      <div class="list" id="list"></div>
+    </section>
+
+    <section class="product" id="product" hidden></section>
+
+    <section class="bag" hidden>
+      <h1>Bag</h1>
+      <div id="bag-items"></div>
+      <div class="bag-total">
+        <span>Total</span>
+        <span id="bag-total">€0</span>
+      </div>
+      <form class="inquiry" id="inquiry">
+        <label>
+          <span>Name</span>
+          <input id="inq-name" name="name" type="text" autocomplete="name" required />
+        </label>
+        <label>
+          <span>Email</span>
+          <input id="inq-email" name="email" type="email" autocomplete="email" required />
+        </label>
+        <button class="send" type="submit" id="send">Send inquiry</button>
+      </form>
+      <p class="status" id="status"></p>
+    </section>
+  </main>
+
+  <footer>
+    <span>Paris</span>
+    <span>48.85°N</span>
+    <span>@brut.monolith</span>
+  </footer>
+
+  <script src="data.js"></script>
+  <script>
+    const items = BM.items;
+    let cat = "ALL";
+    let query = "";
+    let bag = BM.bag();
+
+    const cats = ["ALL", ...new Set(items.map((item) => item.cat))];
+    document.getElementById("cats").innerHTML = cats.map((name) => `
+      <button type="button" data-cat="${name}" aria-pressed="${name === "ALL"}">${name === "ALL" ? "All" : name.charAt(0) + name.slice(1).toLowerCase()}</button>
+    `).join("");
+
+    const visible = () => items.filter((item) => {
+      const hay = `${item.id} ${item.title} ${item.cat} ${item.note} ${item.material} ${item.body}`.toLowerCase();
+      return (cat === "ALL" || item.cat === cat) && hay.includes(query);
+    });
+
+    function saveBag() {
+      BM.saveBag(bag);
+      document.getElementById("bag-n").textContent = bag.length;
+    }
+
+    function renderCatalog() {
+      const list = visible();
+      document.getElementById("count").textContent =
+        `${list.length} catalogue number${list.length === 1 ? "" : "s"}`;
+
+      document.getElementById("grid").innerHTML = list.map((item) => `
+        <a class="card" href="#/${item.id.toLowerCase()}">
+          <div class="plate">${BM.arts[item.art]}</div>
+          <div class="code">${item.id}</div>
+          <div class="title">${item.title}</div>
+          <div class="code">${BM.euro(item.price)}</div>
+        </a>
+      `).join("") || `<p class="empty">No matches.</p>`;
+
+      document.getElementById("list").innerHTML = list.map((item) => `
+        <a class="row" href="#/${item.id.toLowerCase()}">
+          <span>${item.id}</span>
+          <span>${item.title}</span>
+          <span class="muted kind">${item.cat}</span>
+          <span>${BM.euro(item.price)}</span>
+          <span class="more">${item.cat} · ${item.material} · ${item.edition} · ${item.placement}</span>
+        </a>
+      `).join("") || `<p class="empty">No matches.</p>`;
+    }
+
+    function specRow(label, value) {
+      return `<div class="spec"><span>${label}</span><span>${value}</span></div>`;
+    }
+
+    function renderProduct(id) {
+      const item = BM.find(id);
+      const root = document.getElementById("product");
+      if (!item) {
+        root.innerHTML = `<p class="empty">Unknown catalogue number.</p>`;
+        return;
+      }
+      const related = item.related.map((rid) => {
+        const rel = BM.find(rid);
+        return rel ? `<a href="#/${rel.id.toLowerCase()}">${rel.id} · ${rel.title}</a>` : "";
+      }).join("");
+
+      root.innerHTML = `
+        <div class="plate">${BM.arts[item.art]}</div>
+        <h1>${item.id}</h1>
+        <p class="sub">${item.title}<br>${BM.euro(item.price)}</p>
+        <button class="add" type="button" data-add="${item.id}">Add</button>
+        <div class="specs">
+          ${specRow("Catalogue", item.id)}
+          ${specRow("Category", item.cat)}
+          ${specRow("Year", item.year)}
+          ${specRow("Edition", item.edition)}
+          ${specRow("Material", item.material)}
+          ${specRow("Construction", item.construction)}
+          ${specRow("Placement", item.placement)}
+          ${specRow("Process", item.process)}
+          ${specRow("Version", `V ${item.version}`)}
+          ${specRow("Updated", item.updated)}
+        </div>
+        <p class="body">${item.body}</p>
+        <div class="related">
+          <p>Related</p>
+          ${related}
+        </div>
+      `;
+    }
+
+    function renderBag() {
+      const root = document.getElementById("bag-items");
+      root.innerHTML = bag.length
+        ? bag.map((item, i) => `
+            <div class="bag-item">
+              <span>${item.id}</span>
+              <span>${item.title}</span>
+              <span>${BM.euro(item.price)}</span>
+              <button type="button" data-rm="${i}" aria-label="Remove ${item.id}">×</button>
+            </div>
+          `).join("")
+        : `<p class="empty">Empty.</p>`;
+      document.getElementById("bag-total").textContent = BM.euro(bag.reduce((s, x) => s + x.price, 0));
+      document.getElementById("send").disabled = !bag.length;
+      document.getElementById("status").textContent = "";
+      saveBag();
+    }
+
+    function inquiryMail() {
+      const name = document.getElementById("inq-name").value.trim();
+      const email = document.getElementById("inq-email").value.trim();
+      const lines = bag.map((item) => `${item.id} ${item.title} — ${BM.euro(item.price)}`);
+      const body = [
+        "BRUT.MONOLITH inquiry",
+        "",
+        `Name: ${name}`,
+        `Email: ${email}`,
+        "",
+        "Catalogue numbers:",
+        ...lines,
+        "",
+        `Total: ${BM.euro(bag.reduce((sum, item) => sum + item.price, 0))}`
+      ].join("\n");
+      return `mailto:${BM.contact}?subject=${encodeURIComponent("BRUT.MONOLITH inquiry")}&body=${encodeURIComponent(body)}`;
+    }
+
+    function setView(view) {
+      document.body.dataset.view = view;
+      document.querySelectorAll("button[data-view]").forEach((b) => {
+        b.setAttribute("aria-pressed", String(b.dataset.view === view));
+      });
+      syncPlus();
+    }
+
+    function syncPlus() {
+      const plus = document.getElementById("plus");
+      const page = document.body.dataset.page;
+      const view = document.body.dataset.view;
+      const large = document.body.dataset.zoom === "large";
+      const detail = document.body.dataset.detail === "open";
+      const expanded = view === "text" ? detail : large;
+      const close = page !== "catalog" || expanded;
+      plus.classList.toggle("is-x", close);
+      plus.setAttribute("aria-pressed", String(page === "catalog" && expanded));
+      plus.setAttribute(
+        "aria-label",
+        page !== "catalog"
+          ? "Close"
+          : view === "text"
+            ? detail ? "Hide catalogue details" : "Show catalogue details"
+            : large
+              ? "Show more products per row"
+              : "Show larger product images"
+      );
+    }
+
+    function route() {
+      const hash = (location.hash || "#/").replace(/^#\/?/, "");
+      document.getElementById("status").textContent = "";
+
+      const catalog = document.querySelector(".catalog");
+      const product = document.getElementById("product");
+      const bagView = document.querySelector(".bag");
+
+      if (!hash) {
+        document.body.dataset.page = "catalog";
+        catalog.hidden = false;
+        product.hidden = true;
+        bagView.hidden = true;
+        renderCatalog();
+        syncPlus();
+        return;
+      }
+
+      if (hash === "bag") {
+        document.body.dataset.page = "bag";
+        catalog.hidden = true;
+        product.hidden = true;
+        bagView.hidden = false;
+        renderBag();
+        syncPlus();
+        return;
+      }
+
+      document.body.dataset.page = "product";
+      catalog.hidden = true;
+      product.hidden = false;
+      bagView.hidden = true;
+      renderProduct(hash);
+      syncPlus();
+    }
+
+    document.getElementById("cats").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-cat]");
+      if (!btn) return;
+      cat = btn.dataset.cat;
+      document.querySelectorAll("[data-cat]").forEach((b) => {
+        b.setAttribute("aria-pressed", String(b === btn));
+      });
+      location.hash = "#/";
+      renderCatalog();
+    });
+
+    document.querySelectorAll("button[data-view]").forEach((btn) => {
+      btn.addEventListener("click", () => setView(btn.dataset.view));
+    });
+
+    document.getElementById("q").addEventListener("input", (e) => {
+      query = e.target.value.trim().toLowerCase();
+      renderCatalog();
+    });
+
+    document.getElementById("bag-link").addEventListener("click", () => {
+      location.hash = "#/bag";
+    });
+
+    document.getElementById("plus").addEventListener("click", () => {
+      if (document.body.dataset.page !== "catalog") {
+        location.hash = "#/";
+        return;
+      }
+      if (document.body.dataset.view === "text") {
+        if (document.body.dataset.detail === "open") delete document.body.dataset.detail;
+        else document.body.dataset.detail = "open";
+        syncPlus();
+        return;
+      }
+      if (document.body.dataset.zoom === "large") delete document.body.dataset.zoom;
+      else document.body.dataset.zoom = "large";
+      syncPlus();
+    });
+
+    document.querySelector(".brand").addEventListener("click", (e) => {
+      e.preventDefault();
+      setView("covers");
+      if ((location.hash || "#/") === "#/") route();
+      else location.hash = "#/";
+    });
+
+    document.getElementById("product").addEventListener("click", (e) => {
+      const id = e.target.dataset.add;
+      if (!id) return;
+      const item = BM.find(id);
+      if (!item) return;
+      bag.push(item);
+      saveBag();
+      location.hash = "#/bag";
+    });
+
+    document.getElementById("bag-items").addEventListener("click", (e) => {
+      const i = e.target.dataset.rm;
+      if (i == null) return;
+      bag.splice(Number(i), 1);
+      renderBag();
+    });
+
+    document.getElementById("inquiry").addEventListener("submit", (e) => {
+      e.preventDefault();
+      if (!bag.length) {
+        document.getElementById("status").textContent = "Bag is empty";
+        return;
+      }
+      if (!BM.contact) {
+        document.getElementById("status").textContent = "Contact email missing";
+        return;
+      }
+      location.href = inquiryMail();
+      document.getElementById("status").textContent = "Opening email";
+    });
+
+    window.addEventListener("hashchange", route);
+    saveBag();
+    route();
+  </script>
+</body>
+</html>
