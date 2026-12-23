@@ -50,7 +50,7 @@ The bag no longer copies text. A visitor enters name and email, then **Send inqu
 Inquiries currently go to:
 
 ```js
-contact: "vorayotekaewchit@outlook.com",
+contact: "insert email here",
 ```
 
 ## How to add a product
